@@ -381,11 +381,25 @@ async function searchRoutes(app, options = {}) {
 
         const freshStatus = queue.getStatus();
 
-        if (
-            freshStatus.browsers.pool.closing ||
-            freshStatus.browsers.pool.available <
-                requiredBrowsers
-        ) {
+        let currentAvailable = freshStatus.browsers.pool.available;
+        if (currentAvailable < requiredBrowsers && !freshStatus.browsers.pool.closing) {
+            console.log("[Queue] Tarayici yetersiz, yeniden baslatiliyor...");
+            try {
+                const browsers = await options.browserManager.listBrowsers();
+                for (const b of browsers) {
+                    const id = b.id || b.workerId;
+                    if (id) await options.browserManager.stopBrowser(id).catch(() => {});
+                }
+                await new Promise(r => setTimeout(r, 1000));
+                await options.browserManager.startBrowser();
+                await new Promise(r => setTimeout(r, 2000));
+            } catch (e) {
+                console.error("[Queue] Restart hatasi:", e.message);
+            }
+            currentAvailable = queue.getStatus().browsers.pool.available;
+        }
+
+        if (currentAvailable < requiredBrowsers) {
             throw new ApiError(503);
         }
 
@@ -476,3 +490,4 @@ async function searchRoutes(app, options = {}) {
 }
 
 module.exports = searchRoutes;
+

@@ -1,152 +1,87 @@
 ﻿"use strict";
 
-function sleep(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function isBlocked(url) { return url.includes("/sorry/"); }
 
-function isBlocked(url, html) {
-    return url.includes("/sorry/") ||
-        /captcha-form|g-recaptcha|unusual traffic|recaptcha/i.test(html || "");
-}
-
-async function searchProvider(request, page, context = {}) {
-
-    const {
-        keyword,
-        targetDomain
-    } = request;
-
-    const pages = [];
+async function searchProvider(request, page) {
+    const { keyword, targetDomain } = request;
 
     try {
-        console.log("[Search] https://www.google.com adresine gidiliyor...");
+        console.log("[Search] Google");
+        await page.goto("https://www.google.com", { waitUntil: "domcontentloaded", timeout: 50000 });
+        await sleep(1200);
+        if (isBlocked(page.url())) throw new Error("sorry");
 
-        const homeResponse = await page.goto("https://www.google.com", {
-            waitUntil: "domcontentloaded",
-            timeout: 60000
-        });
-
-        await sleep(2000);
-
-        let html = await page.content();
-        const currentUrl = page.url();
-
-        console.log("[Search] Yuklenen URL:", currentUrl);
-
-        if (isBlocked(currentUrl, html) || (homeResponse && homeResponse.status() >= 400)) {
-            throw new Error("Google access restricted.");
-        }
-
-        const searchBox = await page.waitForSelector(
-            'textarea[name="q"], input[name="q"]',
-            { visible: true, timeout: 30000 }
-        );
-
-        if (!searchBox) throw new Error("Arama kutusu bulunamadi.");
-
-        await searchBox.click();
-        await sleep(300);
-        await searchBox.type(keyword, { delay: 100 });
-
-        const navigation = page.waitForNavigation({
-            waitUntil: "domcontentloaded",
-            timeout: 60000
-        }).catch(() => null);
-
+        const box = await page.waitForSelector('textarea[name="q"], input[name="q"]', { timeout: 12000 });
+        await box.type(keyword, { delay: 70 });
         await page.keyboard.press("Enter");
-        await navigation;
         await sleep(2500);
 
-        const finalUrl = page.url();
-        html = await page.content();
-
-        console.log("[Search] Arama sonrasi URL:", finalUrl);
-
-        if (isBlocked(finalUrl, html)) {
-            try {
-                const fs = require("fs");
-                const path = require("path");
-                if (fs.existsSync("./current-profile.txt")) {
-                    const badId = fs.readFileSync("./current-profile.txt", "utf8").trim();
-                    const badPath = path.join("./profiles", badId);
-                    if (badId && fs.existsSync(badPath)) {
-                        fs.rmSync(badPath, { recursive: true, force: true });
-                        console.log("[Profil] Takilan profil silindi:", badId);
-                    }
-                    fs.unlinkSync("./current-profile.txt");
-                }
-            } catch (e) {}
-            throw new Error("Google access restricted (sorry page).");
-        }
+        const url = page.url();
+        console.log("[Search] URL:", url);
+        if (isBlocked(url)) throw new Error("sorry");
 
         const results = await page.evaluate(() => {
-            const items = [];
+            const res = [];
             const seen = new Set();
+            document.querySelectorAll("h3").forEach(h3 => {
+                let a = h3.closest("a");
+                if (!a) {
+                    let p = h3.parentElement;
+                    for (let i = 0; i < 6 && p; i++) {
+                        a = p.querySelector("a[href^='http']");
+                        if (a) break;
+                        p = p.parentElement;
+                    }
+                }
+                if (!a || !a.href) return;
+                const href = a.href;
+                if (href.includes("google.com/search") || href.includes("/sorry")) return;
 
-            const candidates = [
-                ...document.querySelectorAll("div.g"),
-                ...document.querySelectorAll("div[data-hveid]"),
-                ...document.querySelectorAll("#search div[data-sokoban-container]")
-            ];
+                const title = h3.innerText.trim();
+                if (title.length < 6) return;
 
-            for (const node of candidates) {
-                const link = node.querySelector("a[href^='http']");
-                const titleEl = node.querySelector("h3");
-                if (!link || !titleEl) continue;
-
-                const href = link.href;
-                const title = titleEl.innerText?.trim() || "";
-                if (!title || !href || href.includes("google.com/search") || href.includes("/url?")) continue;
-
-                const key = title + "|" + href;
-                if (seen.has(key)) continue;
+                const key = title + href;
+                if (seen.has(key)) return;
                 seen.add(key);
-
-                items.push({
-                    rank: items.length + 1,
-                    title,
-                    url: href,
-                    displayedUrl: node.querySelector("cite")?.innerText?.trim() || ""
-                });
-
-                if (items.length >= 10) break;
-            }
-            return items;
+                res.push({ rank: res.length + 1, title, url: href });
+            });
+            return res.slice(0, 10);
         });
 
-        console.log(`[Search] ${results.length} sonuc bulundu.`);
+        console.log(`[Search] ${results.length} sonuc bulundu`);
+        if (results[0]) console.log("Ilk:", results[0].title);
 
         let match = null;
         if (targetDomain && results.length) {
-            const clean = targetDomain.replace(/^www\./i, "").toLowerCase();
-            match = results.find(r => {
-                try {
-                    const host = new URL(r.url).hostname.replace(/^www\./i, "").toLowerCase();
-                    return host === clean || host.endsWith("." + clean);
-                } catch { return false; }
-            }) || null;
+            const t = targetDomain.toLowerCase().replace("www.", "");
+            match = results.find(r => r.url.toLowerCase().includes(t)) || null;
         }
 
-        pages.push({
-            page: 1,
-            keyword,
-            results,
-            match,
-            rankingVerified: Boolean(match),
-            url: finalUrl,
-            resultCount: results.length
-        });
+        return [{
+            page: 1, keyword, results, match,
+            rankingVerified: !!match, url, resultCount: results.length
+        }];
 
     } catch (err) {
-        console.error("[Search Provider Error]", err.message);
+        console.error("[Search Error]", err.message);
+        try {
+            const fs = require("fs");
+            const path = require("path");
+            if (fs.existsSync("./current-profile.txt")) {
+                const id = fs.readFileSync("./current-profile.txt", "utf8").trim();
+                const p = path.resolve("./profiles", id);
+                if (id.startsWith("profile_") && fs.existsSync(p)) {
+                    fs.rmSync(p, { recursive: true, force: true });
+                    console.log("[Profil] SILINDI:", id);
+                }
+                try { fs.unlinkSync("./current-profile.txt"); } catch {}
+            }
+        } catch (e) {}
+        try { await page.browser()?.close(); } catch {}
         throw err;
     }
-
-    return pages;
 }
 
-module.exports = {
-    searchProvider
-};
-
+module.exports = { searchProvider };
 

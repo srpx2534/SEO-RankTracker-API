@@ -1,0 +1,137 @@
+﻿"use strict";
+
+function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function isBlocked(url, html = "") {
+    return url.includes("/sorry/") ||
+        url.includes("consent.google") ||
+        /captcha-form|g-recaptcha|unusual traffic/i.test(html);
+}
+
+async function searchProvider(request, page) {
+    const { keyword, targetDomain } = request;
+    const pages = [];
+
+    try {
+        console.log("[Search] https://www.google.com");
+        await page.goto("https://www.google.com", {
+            waitUntil: "domcontentloaded",
+            timeout: 60000
+        });
+
+        await sleep(1800 + Math.random() * 1200);
+
+        let url = page.url();
+        let html = await page.content();
+
+        if (isBlocked(url, html)) {
+            try {
+                const browser = page.browser();
+                if (browser) {
+                    await browser.close();
+                    console.log("[Search] CAPTCHA nedeniyle tarayici kapatildi.");
+                }
+            } catch (e) {}
+            throw new Error("Google access restricted (sorry page).");
+        }
+
+        const box = await page.waitForSelector('textarea[name="q"], input[name="q"]', {
+            visible: true,
+            timeout: 20000
+        });
+
+        await box.click();
+        await sleep(400);
+        await box.type(keyword, { delay: 90 + Math.random() * 40 });
+        await sleep(600 + Math.random() * 500);
+
+        await Promise.all([
+            page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 60000 }).catch(() => {}),
+            page.keyboard.press("Enter")
+        ]);
+
+        await sleep(2000);
+
+        url = page.url();
+        html = await page.content();
+        console.log("[Search] Final URL:", url);
+
+        if (isBlocked(url, html)) {
+            try {
+                const browser = page.browser();
+                if (browser) {
+                    await browser.close();
+                    console.log("[Search] CAPTCHA nedeniyle tarayici kapatildi.");
+                }
+            } catch (e) {}
+            throw new Error("Google access restricted (sorry page).");
+        }
+
+        const results = await page.evaluate(() => {
+            const items = [];
+            const seen = new Set();
+
+            const nodes = document.querySelectorAll(
+                "div.g, div.MjjYud, div[data-hveid], #rso > div"
+            );
+
+            for (const node of nodes) {
+                const a = node.querySelector("a[href^='http']");
+                const h3 = node.querySelector("h3");
+                if (!a || !h3) continue;
+
+                const href = a.href;
+                const title = h3.innerText?.trim() || "";
+                if (!title || href.includes("google.com")) continue;
+
+                const key = title + href;
+                if (seen.has(key)) continue;
+                seen.add(key);
+
+                items.push({
+                    rank: items.length + 1,
+                    title,
+                    url: href,
+                    displayedUrl: node.querySelector("cite")?.innerText?.trim() || ""
+                });
+
+                if (items.length >= 12) break;
+            }
+            return items;
+        });
+
+        console.log(`[Search] ${results.length} sonuc`);
+
+        let match = null;
+        if (targetDomain && results.length) {
+            const clean = targetDomain.replace(/^www\./i, "").toLowerCase();
+            match = results.find(r => {
+                try {
+                    const host = new URL(r.url).hostname.replace(/^www\./i, "").toLowerCase();
+                    return host === clean || host.endsWith("." + clean);
+                } catch { return false; }
+            }) || null;
+        }
+
+        pages.push({
+            page: 1,
+            keyword,
+            results,
+            match,
+            rankingVerified: Boolean(match),
+            url,
+            resultCount: results.length
+        });
+
+    } catch (err) {
+        console.error("[Search Provider Error]", err.message);
+        throw err;
+    }
+
+    return pages;
+}
+
+module.exports = { searchProvider };
+

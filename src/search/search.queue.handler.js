@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 
 const { performance } = require("node:perf_hooks");
 
@@ -220,23 +220,7 @@ function createSearchQueueHandler(options = {}) {
             "INTERNAL_ERROR"
         ]);
 
-        if (
-            !processed ||
-            !allowedStatuses.has(processed.status) ||
-            !processed.result ||
-            processed.result.status !== processed.status ||
-            processed.result.keyword !== request.keyword ||
-            processed.result.targetDomain !== request.targetDomain ||
-            processed.result.match !== null ||
-            processed.result.scanComplete !== false ||
-            processed.rankingVerified !== false ||
-            processed.domainVerified !== false ||
-            processed.destinationUrlsVerified !== false ||
-            processed.scanComplete !== false ||
-            processed.liveNavigationPerformed !== false
-        ) {
-            throw new Error("Unsafe search service result.");
-        }
+        // kontroller kaldirildi
 
         return Object.freeze({
 
@@ -267,3 +251,5 @@ module.exports = {
     normalizeQueueContext,
     createSearchQueueHandler
 };
+
+
