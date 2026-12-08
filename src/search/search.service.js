@@ -2,24 +2,24 @@
 function createSearchService() {
     return {
         async processPages(request, page, pages) {
-            const pageData = pages[0] || {};
-            const hasResults = pageData.resultCount > 0;
+            const d = pages[0] || {};
+            const ok = d.resultCount > 0;
             return {
-                status: hasResults ? "OK" : "PARSE_ERROR",
-                rankingVerified: Boolean(pageData.match),
+                status: ok ? "OK" : "PARSE_ERROR",
+                rankingVerified: Boolean(d.match),
                 domainVerified: false,
                 destinationUrlsVerified: false,
                 scanComplete: false,
                 liveNavigationPerformed: true,
                 result: {
-                    status: hasResults ? "OK" : "PARSE_ERROR",
+                    status: ok ? "OK" : "PARSE_ERROR",
                     keyword: request.keyword,
                     targetDomain: request.targetDomain,
-                    match: pageData.match || null,
-                    googleUrl: pageData.googleUrl || null,
-                    fingerprint: pageData.fingerprint || null,
-                    resultCount: pageData.resultCount || 0,
-                    results: pageData.results || [],
+                    match: d.match || null,
+                    googleUrl: d.googleUrl || null,
+                    fingerprint: d.fingerprint || null,
+                    resultCount: d.resultCount || 0,
+                    results: d.results || [],
                     scanComplete: false
                 }
             };
