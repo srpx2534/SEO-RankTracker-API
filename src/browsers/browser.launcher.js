@@ -8,6 +8,7 @@ const { createPlugin } = require("puppeteer-with-fingerprints");
 const config = require("../config/browser.config");
 
 const PROFILE_ROOT = path.resolve("./profiles");
+const PROXY_FILE = path.resolve("./proxies.json");
 const sessions = new WeakMap();
 
 function getRandomProfile() {
@@ -18,6 +19,35 @@ function getRandomProfile() {
     const id = dirs[Math.floor(Math.random() * dirs.length)];
     const fp = fs.readFileSync(path.join(PROFILE_ROOT, id, "fingerprint.txt"), "utf8");
     return { profileId: id, fingerprint: fp };
+}
+
+function getRandomProxy() {
+    try {
+        if (!fs.existsSync(PROXY_FILE)) return null;
+        const data = JSON.parse(fs.readFileSync(PROXY_FILE, "utf8"));
+        if (data.enabled === false) return null;
+
+        const list = data.proxies || [];
+        if (list.length === 0) return null;
+
+        const raw = list[Math.floor(Math.random() * list.length)];
+        const protocol = data.protocol || "http";
+
+        // Senin format: "host:port@username:password"
+        if (typeof raw === "string" && raw.includes("@")) {
+            const [hostPort, userPass] = raw.split("@");
+            const [username, password] = userPass.split(":");
+            return `${protocol}://${username}:${password}@${hostPort}`;
+        }
+
+        if (typeof raw === "string") {
+            return raw.includes("://") ? raw : `${protocol}://${raw}`;
+        }
+        return null;
+    } catch (e) {
+        console.error("[Proxy] Okuma hatasi:", e.message);
+        return null;
+    }
 }
 
 function resolveExecutable(explicitPath) {
@@ -49,27 +79,36 @@ function createBrowserLauncher(options = {}) {
 
         try {
             const profile = getRandomProfile();
+            const proxy = getRandomProxy();
+
             const plugin = createPlugin(puppeteer);
             plugin.setServiceKey(process.env.BABLOSOFT_SERVICE_KEY || "");
             plugin.setEngineTimeout(600000);
 
             if (profile) {
-                console.log("[Profil] Rastgele profil kullaniliyor:", profile.profileId);
+                console.log("[Profil] Rastgele profil:", profile.profileId);
                 fs.writeFileSync("./current-profile.txt", profile.profileId);
                 plugin.useFingerprint(profile.fingerprint);
-            } else {
-                console.log("[Profil] Profil bulunamadi.");
             }
 
+            if (proxy) {
+                console.log("[Proxy] Kullaniliyor:", proxy.replace(/:[^:@]+@/, ":****@"));
+            } else {
+                console.log("[Proxy] Kullanilmiyor (enabled=false veya bos).");
+            }
+
+            const launchArgs = ["--disable-blink-features=AutomationControlled"];
+            if (proxy) launchArgs.push(`--proxy-server=${proxy}`);
+
             browser = await plugin.launch({
-                executablePath, headless, timeout,
-                args: ["--disable-blink-features=AutomationControlled"]
+                executablePath, headless, timeout, args: launchArgs
             });
 
             const version = await browser.version();
             sessions.set(browser, Object.freeze({
                 workerId, version, headless, persistent: false,
                 profileId: profile?.profileId || null,
+                proxy: proxy || null,
                 launchMs: Math.round(performance.now() - started),
                 launchedAt: new Date().toISOString()
             }));

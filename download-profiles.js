@@ -16,14 +16,14 @@ async function downloadProfiles(count) {
     plugin.setServiceKey(process.env.BABLOSOFT_SERVICE_KEY || "");
     plugin.setEngineTimeout(600000);
 
-    console.log(`[Profil] ${count} adet kaliteli profil indiriliyor (v145-157, son 15 gun)...`);
+    console.log(`[Profil] ${count} adet MOBIL profil indiriliyor...`);
 
     let success = 0;
     for (let i = 1; i <= count; i++) {
         try {
             const fingerprint = await plugin.fetch({
-                tags: ["Microsoft Windows", "Chrome", "Desktop"],
-                minBrowserVersion: 145,
+                tags: ["Android", "Chrome", "Mobile"],
+                minBrowserVersion: 140,
                 maxBrowserVersion: 157,
                 timeLimit: "15 days"
             });
@@ -33,13 +33,17 @@ async function downloadProfiles(count) {
             fs.mkdirSync(dir, { recursive: true });
             fs.writeFileSync(path.join(dir, "fingerprint.txt"), fingerprint, "utf8");
             fs.writeFileSync(path.join(dir, "profile.json"), JSON.stringify({
-                id, createdAt: new Date().toISOString(),
-                minVersion: 145, maxVersion: 157, fresh: "15days"
+                id,
+                createdAt: new Date().toISOString(),
+                type: "mobile",
+                tags: ["Android", "Chrome", "Mobile"],
+                minVersion: 140,
+                maxVersion: 157
             }, null, 2));
 
             console.log(`[${i}/${count}] OK: ${id}`);
             success++;
-            await new Promise(r => setTimeout(r, 1000));
+            await new Promise(r => setTimeout(r, 1200));
         } catch (err) {
             console.error(`[${i}/${count}] Hata:`, err.message);
         }
