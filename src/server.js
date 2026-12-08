@@ -129,7 +129,9 @@ async function createServer(options = {}) {
 
     let shutdownPromise = null;
 
-    const services = Object.freeze({
+        global.browserManager = browserManager;
+    global.queueService = queueService;
+const services = Object.freeze({
 
         profileManager,
         connectionManager,
@@ -314,3 +316,4 @@ if (require.main === module) {
 module.exports = {
     createServer
 };
+

@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 
 const QueueManager = require("./queue.manager");
 const QueueScheduler = require("./queue.scheduler");
@@ -184,12 +184,7 @@ class BrowserQueueService {
 
             this.#browserManager.getStatus().pool;
 
-        const requiredBrowsers = Math.min(
-
-            this.concurrency,
-
-            this.#queue.getStatus().pending
-        );
+        const requiredBrowsers = 1;
 
         if (
             browserStatus.closing ||

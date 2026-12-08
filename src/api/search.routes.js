@@ -239,7 +239,7 @@ async function searchRoutes(app, options = {}) {
         // Otomatik tarayici baslat
         try {
             const browserStatus = options.browserManager.getStatus().pool;
-            if (browserStatus.ready === 0 && browserStatus.starting === 0) {
+            if (browserStatus.remainingCapacity > 0 && browserStatus.starting === 0) {
                 console.log("[Queue] Tarayici yok, otomatik baslatiliyor...");
                 options.browserManager.startBrowser()
                     .then(async () => {
@@ -272,7 +272,7 @@ async function searchRoutes(app, options = {}) {
         // Otomatik tarayici baslat
         try {
             const browserStatus = options.browserManager.getStatus().pool;
-            if (browserStatus.ready === 0 && browserStatus.starting === 0) {
+            if (browserStatus.remainingCapacity > 0 && browserStatus.starting === 0) {
                 if (browserStatus.totalBrowsers >= browserStatus.maxBrowsers) {
                     console.log("[Queue] Kapasite dolu, eski tarayicilar kapatiliyor...");
                     try {
@@ -502,7 +502,7 @@ async function searchRoutes(app, options = {}) {
         // Otomatik tarayici baslat
         try {
             const browserStatus = options.browserManager.getStatus().pool;
-            if (browserStatus.ready === 0 && browserStatus.starting === 0) {
+            if (browserStatus.remainingCapacity > 0 && browserStatus.starting === 0) {
                 console.log("[Queue] Tarayici yok, otomatik baslatiliyor...");
                 options.browserManager.startBrowser()
                     .then(async () => {
@@ -588,6 +588,7 @@ async function searchRoutes(app, options = {}) {
 }
 
 module.exports = searchRoutes;
+
 
 
 

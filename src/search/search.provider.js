@@ -146,8 +146,22 @@ async function searchProvider(request, page, context = {}) {
     } catch (err) {
         console.error("[Search Error]", err.message);
         if (!err.message.includes("restricted")) deleteCurrentProfile();
+        
+        setTimeout(() => {
+            try {
+                if (global.browserManager && global.queueService) {
+                    const st = global.queueService.getStatus();
+                    if (st.queue.pending > 0 && st.browsers.pool.remainingCapacity > 0) {
+                        console.log("[Queue] Bekleyen is var, yeni tarayici baslatiliyor...");
+                        global.browserManager.startBrowser().catch(() => {});
+                    }
+                }
+            } catch {}
+        }, 2000);
+        
         throw err;
     }
 }
 
 module.exports = { searchProvider };
+
