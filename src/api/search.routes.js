@@ -1,4 +1,4 @@
-﻿// STAGE_11_8_4_2
+// STAGE_11_8_4_2
 "use strict";
 
 const createAuthMiddleware = require(
@@ -448,7 +448,7 @@ async function searchRoutes(app, options = {}) {
         const freshStatus = queue.getStatus();
 
         let currentAvailable = freshStatus.browsers.pool.available;
-        if (currentAvailable < requiredBrowsers && !freshStatus.browsers.pool.closing) {
+        if (false && currentAvailable < requiredBrowsers && !freshStatus.browsers.pool.closing) {
             console.log("[Queue] Tarayici yetersiz, yeniden baslatiliyor...");
             try {
                 const browsers = await options.browserManager.listBrowsers();

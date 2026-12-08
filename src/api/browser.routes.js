@@ -185,7 +185,7 @@ async function browserRoutes(app, options = {}) {
 
             if (
                 connection.ready !== true ||
-                connection.mode !== "DIRECT"
+                connection.mode !== "PROXY"
             ) {
                 throw new ApiError(503);
             }

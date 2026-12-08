@@ -60,7 +60,9 @@ function parseProxy(value, protocol = "http") {
         throw new Error("Invalid proxy characters.");
     }
 
-    const parts = value.split(":");
+    const parts = value
+    .replace(/^([^:]+):(\d+)@/, "$1:$2:")
+    .split(":");
 
     if (parts.length < 4) {
         throw new Error(
