@@ -58,16 +58,34 @@ function deleteCurrentProfile() {
 
 async function searchProvider(request, page, context = {}) {
     const { keyword, targetDomain, language = "tr", country = "TR" } = request;
+    console.log("[Search] Provider basladi.");
     const fingerprint = await collectFingerprint(page);
+    console.log("[Search] Fingerprint alindi.");
 
     try {
-        console.log("[Search] Google aciliyor...");
-        await page.goto("https://www.google.com/?hl=" + language + "&gl=" + country, {
+        console.log("[Search] Google aciliyor... Mevcut URL:", page.url());
+        await page.goto("https://www.google.com", {
             waitUntil: "networkidle2", timeout: 45000
         });
         await sleep(2500);
 
         const selector = 'textarea[name="q"], input[name="q"]';
+        // "Chrome'u kullan" butonu varsa tikla
+        try {
+            const buttons = await page.$$('button, a, div[role="button"]');
+            for (const btn of buttons) {
+                const text = (await page.evaluate(el => (el.innerText || el.textContent || "").trim(), btn)).toLowerCase();
+                if (text.includes("chrome'u kullan") || text.includes("chrome kullan") || text.includes("use chrome") || text.includes("try chrome")) {
+                    console.log("[Search] Chrome'u kullan butonu bulundu, tiklaniyor...");
+                    await btn.click();
+                    await sleep(2500);
+                    break;
+                }
+            }
+        } catch (e) {
+            console.log("[Search] Buton kontrolu:", e.message);
+        }
+
         await page.waitForSelector(selector, { visible: true, timeout: 15000 });
 
         // Harici sayfa / popup varsa kapat
@@ -143,4 +161,6 @@ async function searchProvider(request, page, context = {}) {
 }
 
 module.exports = { searchProvider };
+
+
 
