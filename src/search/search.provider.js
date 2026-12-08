@@ -3,6 +3,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
 async function collectFingerprint(page) {
     return await page.evaluate(() => {
         const fp = {
@@ -51,9 +53,7 @@ function deleteCurrentProfile() {
             console.log("[Profil] SILINDI:", id);
         }
         try { fs.unlinkSync("./current-profile.txt"); } catch {}
-    } catch (e) {
-        console.error("[Profil] Silme hatasi:", e.message);
-    }
+    } catch {}
 }
 
 async function searchProvider(request, page, context = {}) {
@@ -61,21 +61,45 @@ async function searchProvider(request, page, context = {}) {
     const fingerprint = await collectFingerprint(page);
 
     try {
+        console.log("[Search] Google aciliyor...");
         await page.goto("https://www.google.com/?hl=" + language + "&gl=" + country, {
-            waitUntil: "domcontentloaded", timeout: 30000
+            waitUntil: "networkidle2", timeout: 45000
         });
+        await sleep(2500);
 
         const selector = 'textarea[name="q"], input[name="q"]';
-        await page.waitForSelector(selector, { visible: true, timeout: 10000 });
+        await page.waitForSelector(selector, { visible: true, timeout: 15000 });
 
-        for (const char of keyword) {
-            await page.keyboard.type(char, { delay: 35 + Math.random() * 70 });
+        // Harici sayfa / popup varsa kapat
+        try {
+            const pages = await page.browser().pages();
+            for (const p of pages) {
+                if (p !== page && !p.isClosed()) {
+                    const u = p.url();
+                    if (u.includes("chrome") || u.includes("download") || u === "about:blank") {
+                        console.log("[Search] Harici pencere kapatiliyor:", u);
+                        await p.close();
+                    }
+                }
+            }
+        } catch (e) {
+            console.log("[Search] Popup kapatma:", e.message);
         }
+        await sleep(800);
+
+        console.log("[Search] Yaziliyor:", keyword);
+        for (const char of keyword) {
+            await page.keyboard.type(char, { delay: 50 + Math.random() * 90 });
+        }
+        await sleep(600);
         await page.keyboard.press("Enter");
 
-        await page.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 20000 }).catch(() => {});
+        console.log("[Search] Sonuc sayfasi bekleniyor...");
+        await page.waitForNavigation({ waitUntil: "networkidle2", timeout: 30000 }).catch(() => {});
+        await sleep(3000);
 
         const googleUrl = page.url();
+        console.log("[Search] URL:", googleUrl);
 
         if (googleUrl.includes("/sorry/") || googleUrl.includes("consent.google.com")) {
             console.log("[Search] CAPTCHA tespit edildi.");
@@ -84,36 +108,39 @@ async function searchProvider(request, page, context = {}) {
             throw new Error("Google access restricted.");
         }
 
+        await page.waitForSelector("h3", { timeout: 15000 }).catch(() => {});
+        await sleep(1500);
+
         const data = await page.evaluate((target) => {
-            const results = [];
-            document.querySelectorAll("div.g, div.MjjYud").forEach((block) => {
-                const a = block.querySelector("a[href]");
-                const titleEl = block.querySelector("h3");
-                if (!a || !titleEl) return;
-                const href = a.href;
+            const results = [], seen = new Set();
+            document.querySelectorAll("h3").forEach(h3 => {
+                let a = h3.closest("a");
+                if (!a) { let p = h3.parentElement; for (let i = 0; i < 5 && p; i++) { a = p.querySelector("a[href^='http']"); if (a) break; p = p.parentElement; } }
+                if (!a || !a.href || a.href.includes("/search") || a.href.includes("/sorry")) return;
+                const title = h3.innerText.trim();
+                if (title.length < 5) return;
+                const key = title + a.href;
+                if (seen.has(key)) return;
+                seen.add(key);
                 let domain = "";
-                try { domain = new URL(href).hostname.replace(/^www\./, ""); } catch {}
-                results.push({ position: results.length + 1, title: titleEl.innerText.trim(), url: href, domain });
+                try { domain = new URL(a.href).hostname.replace(/^www\./, ""); } catch {}
+                results.push({ position: results.length + 1, title, url: a.href, domain });
             });
             const match = results.find(r => r.domain && r.domain.includes((target || "").replace(/^www\./, ""))) || null;
-            return { results, match, resultCount: results.length };
+            return { results: results.slice(0, 10), match, resultCount: results.length };
         }, targetDomain || "");
 
-        console.log("[Search]", googleUrl);
-        console.log("[Search]", data.resultCount, "sonuc");
+        console.log("[Search]", data.resultCount, "sonuc bulundu");
+        if (data.results[0]) console.log("Ilk:", data.results[0].title);
 
-        return [{
-            googleUrl, fingerprint,
-            resultCount: data.resultCount,
-            match: data.match,
-            results: data.results.slice(0, 10),
-            keyword, targetDomain
-        }];
+        return [{ googleUrl, fingerprint, resultCount: data.resultCount, match: data.match, results: data.results, keyword, targetDomain }];
 
     } catch (err) {
+        console.error("[Search Error]", err.message);
         if (!err.message.includes("restricted")) deleteCurrentProfile();
         throw err;
     }
 }
 
 module.exports = { searchProvider };
+
