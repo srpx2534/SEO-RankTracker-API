@@ -217,6 +217,7 @@ function createSearchQueueHandler(options = {}) {
             "TIMEOUT",
             "NETWORK_ERROR",
             "PARSE_ERROR",
+            "OK",
             "INTERNAL_ERROR"
         ]);
 
@@ -251,5 +252,6 @@ module.exports = {
     normalizeQueueContext,
     createSearchQueueHandler
 };
+
 
 
