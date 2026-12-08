@@ -1,0 +1,24 @@
+{
+  "name": "seo-ranktracker-api",
+  "version": "1.0.0",
+  "description": "SEO Rank Tracker REST API",
+  "main": "src/server.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node src/server.js"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "private": true,
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "fastify": "^5.12.8",
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
+    "puppeteer-core": "^26.0.0",
+    "puppeteer-with-fingerprints": "^2.3.8"
+  }
+}

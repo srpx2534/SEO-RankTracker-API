@@ -1,0 +1,5 @@
+{
+    "profileCount": 10000,
+    "profileDirectory": "./storage/profiles",
+    "preserveProfiles": true
+}

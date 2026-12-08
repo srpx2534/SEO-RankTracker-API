@@ -1,0 +1,11 @@
+node_modules/
+.env
+data/
+storage/profiles/
+storage/cookies/
+storage/results/
+storage/logs/
+*.log
+
+# Private proxy credentials
+/proxies.json
