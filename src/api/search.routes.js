@@ -237,6 +237,40 @@ async function searchRoutes(app, options = {}) {
 
         reply.code(202);
 
+        // Otomatik tarayici baslat
+        try {
+            const browserStatus = options.browserManager.getStatus().pool;
+            if (browserStatus.ready === 0 && browserStatus.starting === 0) {
+                if (browserStatus.totalBrowsers >= browserStatus.maxBrowsers) {
+                    console.log("[Queue] Kapasite dolu, eski tarayicilar kapatiliyor...");
+                    try {
+                        const list = options.browserManager.listBrowsers();
+                        for (const b of list) {
+                            try { options.browserManager.stopBrowser(b.id); } catch {}
+                        }
+                    } catch {}
+                }
+                console.log("[Queue] Tarayici yok, otomatik baslatiliyor...");
+                options.browserManager.startBrowser()
+                    .then(() => {
+                        console.log("[Queue] Tarayici hazir, kuyruk calistiriliyor...");
+                        setTimeout(() => {
+                            try {
+                                queue.run();
+                                console.log("[Queue] Kuyruk calistirildi.");
+                            } catch (e) {
+                                console.error("[Queue] Calistirma hatasi:", e.message);
+                            }
+                        }, 4000);
+                    })
+                    .catch(err => {
+                        console.error("[Queue] Otomatik tarayici hatasi:", err.message);
+                    });
+            }
+        } catch (e) {
+            console.error("[Queue] Tarayici kontrol hatasi:", e.message);
+        }
+
         return successResponse(
             publicJob(job),
             request.id
@@ -490,4 +524,8 @@ async function searchRoutes(app, options = {}) {
 }
 
 module.exports = searchRoutes;
+
+
+
+
 

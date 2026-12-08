@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 
 const Fastify = require("fastify");
 const { randomUUID } = require("node:crypto");
@@ -245,7 +245,7 @@ async function main() {
         require("./search/search.provider");
 
     const server = await createServer({
-        maxBrowsers: 1,
+        maxBrowsers: require("./config/browser.config").maxActiveBrowsers,
         launcher: createBrowserLauncher({
             headless: false
         }),
