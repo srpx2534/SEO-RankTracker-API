@@ -1,4 +1,4 @@
-"use strict";
+﻿"use strict";
 
 const BrowserPool = require("./browser.pool");
 const config = require("../config/browser.config");
@@ -82,6 +82,15 @@ class BrowserManager {
                 try {
 
                     await page.close();
+                // Her task sonrasi tarayiciyi tamamen kapat
+                try {
+                    if (lease.worker?.browser) {
+                        await lease.worker.browser.close();
+                        console.log("[Browser] Tarayici kapatildi (yeni profil icin).");
+                    }
+                } catch (e) {
+                    console.error("[Browser] Kapatma:", e.message);
+                }
 
                 } catch (error) {
 
