@@ -236,6 +236,38 @@ async function searchRoutes(app, options = {}) {
         }
 
         reply.code(202);
+        // Otomatik tarayici baslat
+        try {
+            const browserStatus = options.browserManager.getStatus().pool;
+            if (browserStatus.ready === 0 && browserStatus.starting === 0) {
+                console.log("[Queue] Tarayici yok, otomatik baslatiliyor...");
+                options.browserManager.startBrowser()
+                    .then(async () => {
+                        console.log("[Queue] Tarayici baslatildi, hazir olmasi bekleniyor...");
+                        for (let i = 1; i <= 30; i++) {
+                            await new Promise(r => setTimeout(r, 1000));
+                            try {
+                                const st = queue.getStatus();
+                                const av = st.browsers.pool.available;
+                                const pd = st.queue.pending;
+                                console.log("[Queue] Kontrol " + i + ": Available=" + av + ", Pending=" + pd);
+                                if (av > 0 && pd > 0) {
+                                    queue.run();
+                                    console.log("[Queue] Kuyruk calistirildi.");
+                                    break;
+                                }
+                            } catch (e) {
+                                console.error("[Queue] Kontrol hatasi:", e.message);
+                            }
+                        }
+                    })
+                    .catch(err => {
+                        console.error("[Queue] Tarayici baslatma hatasi:", err.message);
+                    });
+            }
+        } catch (e) {
+            console.error("[Queue] Tarayici kontrol hatasi:", e.message);
+        }
 
         // Otomatik tarayici baslat
         try {
@@ -467,6 +499,38 @@ async function searchRoutes(app, options = {}) {
             });
 
         reply.code(202);
+        // Otomatik tarayici baslat
+        try {
+            const browserStatus = options.browserManager.getStatus().pool;
+            if (browserStatus.ready === 0 && browserStatus.starting === 0) {
+                console.log("[Queue] Tarayici yok, otomatik baslatiliyor...");
+                options.browserManager.startBrowser()
+                    .then(async () => {
+                        console.log("[Queue] Tarayici baslatildi, hazir olmasi bekleniyor...");
+                        for (let i = 1; i <= 30; i++) {
+                            await new Promise(r => setTimeout(r, 1000));
+                            try {
+                                const st = queue.getStatus();
+                                const av = st.browsers.pool.available;
+                                const pd = st.queue.pending;
+                                console.log("[Queue] Kontrol " + i + ": Available=" + av + ", Pending=" + pd);
+                                if (av > 0 && pd > 0) {
+                                    queue.run();
+                                    console.log("[Queue] Kuyruk calistirildi.");
+                                    break;
+                                }
+                            } catch (e) {
+                                console.error("[Queue] Kontrol hatasi:", e.message);
+                            }
+                        }
+                    })
+                    .catch(err => {
+                        console.error("[Queue] Tarayici baslatma hatasi:", err.message);
+                    });
+            }
+        } catch (e) {
+            console.error("[Queue] Tarayici kontrol hatasi:", e.message);
+        }
 
         return successResponse({
             accepted: true,
@@ -524,6 +588,7 @@ async function searchRoutes(app, options = {}) {
 }
 
 module.exports = searchRoutes;
+
 
 
 
