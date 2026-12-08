@@ -1,0 +1,121 @@
+﻿"use strict";
+
+async function searchProvider(request, page, context = {}) {
+
+    const {
+        keyword,
+        targetDomain,
+        maxPages = 1,
+        language = "tr",
+        country = "tr"
+    } = request;
+
+    const pages = [];
+
+    try {
+        const response = await page.goto(
+            "https://www.google.com/",
+            {
+                waitUntil: "domcontentloaded",
+                timeout: 45000
+            }
+        );
+
+        const restricted = await page.evaluate(() => {
+            return location.pathname.startsWith("/sorry") ||
+                location.hostname === "consent.google.com" ||
+                Boolean(document.querySelector(
+                    '#captcha-form, iframe[src*="recaptcha"]'
+                ));
+        });
+
+        if (
+            restricted ||
+            [401, 403, 407, 429, 451].includes(response?.status())
+        ) {
+            throw new Error("Google access restricted.");
+        }
+
+        const selector = 'textarea[name="q"], input[name="q"]';
+        await page.waitForSelector(selector, {
+            visible: true,
+            timeout: 15000
+        });
+
+        await page.click(selector);
+        await page.keyboard.type(keyword, { delay: 80 + Math.random() * 40 });
+
+        await new Promise(r => setTimeout(r, 500 + Math.random() * 700));
+
+        await page.keyboard.press("Enter");
+
+        await page.waitForNavigation({
+            waitUntil: "domcontentloaded",
+            timeout: 45000
+        }).catch(() => {});
+
+        const finalUrl = page.url();
+        if (finalUrl.includes("/sorry/")) {
+            throw new Error("Google access restricted (sorry page).");
+        }
+
+        const results = await page.evaluate(() => {
+            const items = [];
+            const nodes = document.querySelectorAll("div.g, div[data-hveid]");
+
+            nodes.forEach((node) => {
+                const link = node.querySelector("a[href]");
+                const titleEl = node.querySelector("h3");
+                const cite = node.querySelector("cite");
+
+                if (!link || !titleEl) return;
+
+                const href = link.href;
+                if (!href || href.includes("google.com")) return;
+
+                items.push({
+                    rank: items.length + 1,
+                    title: titleEl.innerText?.trim() || "",
+                    url: href,
+                    displayedUrl: cite?.innerText?.trim() || ""
+                });
+            });
+
+            return items.slice(0, 15);
+        });
+
+        console.log(`[Search] "${keyword}" icin ${results.length} sonuc bulundu.`);
+
+        let match = null;
+        if (targetDomain) {
+            const cleanTarget = targetDomain.replace(/^www\./, "").toLowerCase();
+            match = results.find(r => {
+                try {
+                    const host = new URL(r.url).hostname.replace(/^www\./, "").toLowerCase();
+                    return host === cleanTarget || host.endsWith("." + cleanTarget);
+                } catch {
+                    return false;
+                }
+            });
+        }
+
+        pages.push({
+            page: 1,
+            keyword,
+            results,
+            match: match || null,
+            rankingVerified: Boolean(match),
+            url: finalUrl
+        });
+
+    } catch (err) {
+        console.error("[Search Provider Error]", err.message);
+        throw err;
+    }
+
+    return pages;
+}
+
+module.exports = {
+    searchProvider
+};

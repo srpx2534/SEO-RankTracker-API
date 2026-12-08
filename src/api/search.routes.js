@@ -1,4 +1,4 @@
-// STAGE_11_8_4_2
+﻿// STAGE_11_8_4_2
 "use strict";
 
 const createAuthMiddleware = require(
@@ -368,9 +368,22 @@ async function searchRoutes(app, options = {}) {
             status.queue.pending
         );
 
+        // Tarayici yoksa otomatik baslat
+        if (status.browsers.pool.available < requiredBrowsers && !status.browsers.pool.closing) {
+            try {
+                console.log("[Queue] Tarayici yok, otomatik baslatiliyor...");
+                await options.browserManager.startBrowser();
+                await new Promise(r => setTimeout(r, 1500));
+            } catch (e) {
+                console.error("[Queue] Otomatik tarayici baslatma hatasi:", e.message);
+            }
+        }
+
+        const freshStatus = queue.getStatus();
+
         if (
-            status.browsers.pool.closing ||
-            status.browsers.pool.available <
+            freshStatus.browsers.pool.closing ||
+            freshStatus.browsers.pool.available <
                 requiredBrowsers
         ) {
             throw new ApiError(503);

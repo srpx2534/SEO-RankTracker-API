@@ -1,13 +1,15 @@
-"use strict";
+﻿"use strict";
 
 const fs = require("node:fs");
 const path = require("node:path");
 const { performance } = require("node:perf_hooks");
 
+const { createPlugin } = require("puppeteer-with-fingerprints");
 const puppeteer = require("puppeteer-core");
 const config = require("../config/browser.config");
 
 const sessions = new WeakMap();
+const PROFILE_ROOT = path.resolve("./profiles");
 
 function resolveExecutable(explicitPath) {
 
@@ -64,6 +66,36 @@ function getBrowserSession(browser) {
     return sessions.get(browser) ?? null;
 }
 
+function getRandomProfileFingerprint() {
+    if (!fs.existsSync(PROFILE_ROOT)) {
+        return null;
+    }
+
+    const dirs = fs.readdirSync(PROFILE_ROOT, { withFileTypes: true })
+        .filter(d => d.isDirectory() && d.name.startsWith("profile_"))
+        .map(d => path.join(PROFILE_ROOT, d.name));
+
+    if (dirs.length === 0) {
+        return null;
+    }
+
+    const randomDir = dirs[Math.floor(Math.random() * dirs.length)];
+    const fpPath = path.join(randomDir, "fingerprint.txt");
+
+    if (!fs.existsSync(fpPath)) {
+        return null;
+    }
+
+    try {
+        return {
+            fingerprint: fs.readFileSync(fpPath, "utf8"),
+            profileId: path.basename(randomDir)
+        };
+    } catch {
+        return null;
+    }
+}
+
 function createBrowserLauncher(options = {}) {
 
     const executablePath = resolveExecutable(
@@ -106,10 +138,31 @@ function createBrowserLauncher(options = {}) {
         const started = performance.now();
 
         let browser = null;
+        let usedProfile = null;
+
+        // Her launch icin izole plugin ornegi
+        const plugin = createPlugin(puppeteer);
+        plugin.setServiceKey(config.serviceKey || "");
+        plugin.setEngineTimeout(config.engineTimeout);
 
         try {
 
-            browser = await puppeteer.launch({
+            const profileData = getRandomProfileFingerprint();
+
+            if (profileData) {
+                console.log("[Profil] Rastgele profil kullaniliyor:", profileData.profileId);
+                require("fs").writeFileSync("./current-profile.txt", profileData.profileId, "utf8");
+                plugin.useFingerprint(profileData.fingerprint);
+                usedProfile = profileData.profileId;
+            } else {
+                console.log("[Fingerprint] Kayitli profil yok, yeni fingerprint aliniyor...");
+                const fingerprint = await plugin.fetch({
+                    tags: ["Microsoft Windows", "Chrome"]
+                });
+                plugin.useFingerprint(fingerprint);
+            }
+
+            browser = await plugin.launch({
                 executablePath,
                 headless,
                 timeout
@@ -122,7 +175,8 @@ function createBrowserLauncher(options = {}) {
                 version,
                 headless,
                 persistent: false,
-                profileId: null,
+                profileId: usedProfile,
+                fingerprintUsed: true,
                 launchMs: Math.round(
                     performance.now() - started
                 ),
@@ -134,6 +188,8 @@ function createBrowserLauncher(options = {}) {
             browser.once("disconnected", () => {
                 sessions.delete(browser);
             });
+
+            console.log("[Fingerprint] Tarayici baslatildi. Version:", version);
 
             return browser;
 
@@ -164,3 +220,4 @@ module.exports = {
     createBrowserLauncher,
     getBrowserSession
 };
+
