@@ -164,10 +164,20 @@ class QueueWorker {
         } catch (error) {
 
             const message = error instanceof Error
-
                 ? error.message
-
                 : String(error ?? "Unknown error");
+
+            console.error("\n========== QUEUE JOB FAILED ==========");
+            console.error("JOB ID:", job.id);
+            console.error("ATTEMPT:", job.attempts);
+            console.error("ERROR:", message);
+            console.error("ERROR CODE:", error?.code || "UNKNOWN");
+            console.error("STACK:", error?.stack || "NO STACK");
+
+            if (error?.cause) {
+                console.error("CAUSE:", error.cause);
+                console.error("CAUSE STACK:", error.cause.stack);
+            }
 
             const failedJob =
                 this.#queue.fail(

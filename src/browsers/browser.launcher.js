@@ -11,14 +11,70 @@ const PROFILE_ROOT = path.resolve("./profiles");
 const PROXY_FILE = path.resolve("./proxies.json");
 const sessions = new WeakMap();
 
+let profileOrder = [];
+let profileCursor = 0;
+let profileSnapshot = "";
+
+function shuffleProfiles(profiles) {
+    const result = [...profiles];
+
+    for (let i = result.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+
+        [result[i], result[j]] = [result[j], result[i]];
+    }
+
+    return result;
+}
+
 function getRandomProfile() {
-    if (!fs.existsSync(PROFILE_ROOT)) return null;
+    if (!fs.existsSync(PROFILE_ROOT)) {
+        return null;
+    }
+
     const dirs = fs.readdirSync(PROFILE_ROOT)
-        .filter(d => d.startsWith("profile_") && fs.existsSync(path.join(PROFILE_ROOT, d, "fingerprint.txt")));
-    if (dirs.length === 0) return null;
-    const id = dirs[Math.floor(Math.random() * dirs.length)];
-    const fp = fs.readFileSync(path.join(PROFILE_ROOT, id, "fingerprint.txt"), "utf8");
-    return { profileId: id, fingerprint: fp };
+        .filter(d =>
+            d.startsWith("profile_") &&
+            fs.existsSync(
+                path.join(PROFILE_ROOT, d, "fingerprint.txt")
+            )
+        );
+
+    if (dirs.length === 0) {
+        return null;
+    }
+
+    const snapshot = [...dirs].sort().join("|");
+
+    // Profil listesi değiştiyse veya mevcut liste tükendiyse
+    // yeni bir karıştırılmış sıra oluştur.
+    if (
+        snapshot !== profileSnapshot ||
+        profileCursor >= profileOrder.length
+    ) {
+        profileOrder = shuffleProfiles(dirs);
+        profileCursor = 0;
+        profileSnapshot = snapshot;
+    }
+
+    // Her çağrıda sıradaki farklı profili al.
+    const id = profileOrder[profileCursor++];
+
+    const fingerprintPath = path.join(
+        PROFILE_ROOT,
+        id,
+        "fingerprint.txt"
+    );
+
+    const fingerprint = fs.readFileSync(
+        fingerprintPath,
+        "utf8"
+    );
+
+    return {
+        profileId: id,
+        fingerprint
+    };
 }
 
 function getRandomProxy() {

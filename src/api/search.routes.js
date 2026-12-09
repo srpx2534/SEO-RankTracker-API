@@ -112,6 +112,7 @@ async function searchRoutes(app, options = {}) {
     });
 
     let activeRun = null;
+    let browserProvisioning = Promise.resolve();
     let lastRunState = "IDLE";
 
     function findJob(id) {
@@ -236,73 +237,130 @@ async function searchRoutes(app, options = {}) {
         }
 
         reply.code(202);
-        // Otomatik tarayici baslat
-        try {
-            const browserStatus = options.browserManager.getStatus().pool;
-            if (browserStatus.remainingCapacity > 0 && browserStatus.starting === 0) {
-                console.log("[Queue] Tarayici yok, otomatik baslatiliyor...");
-                options.browserManager.startBrowser()
-                    .then(async () => {
-                        console.log("[Queue] Tarayici baslatildi, hazir olmasi bekleniyor...");
-                        for (let i = 1; i <= 30; i++) {
-                            await new Promise(r => setTimeout(r, 1000));
-                            try {
-                                const st = queue.getStatus();
-                                const av = st.browsers.pool.available;
-                                const pd = st.queue.pending;
-                                console.log("[Queue] Kontrol " + i + ": Available=" + av + ", Pending=" + pd);
-                                if (av > 0 && pd > 0) {
-                                    queue.run();
-                                    console.log("[Queue] Kuyruk calistirildi.");
-                                    break;
-                                }
-                            } catch (e) {
-                                console.error("[Queue] Kontrol hatasi:", e.message);
-                            }
-                        }
-                    })
-                    .catch(err => {
-                        console.error("[Queue] Tarayici baslatma hatasi:", err.message);
-                    });
-            }
-        } catch (e) {
-            console.error("[Queue] Tarayici kontrol hatasi:", e.message);
-        }
 
-        // Otomatik tarayici baslat
-        try {
-            const browserStatus = options.browserManager.getStatus().pool;
-            if (browserStatus.remainingCapacity > 0 && browserStatus.starting === 0) {
-                if (browserStatus.totalBrowsers >= browserStatus.maxBrowsers) {
-                    console.log("[Queue] Kapasite dolu, eski tarayicilar kapatiliyor...");
-                    try {
-                        const list = options.browserManager.listBrowsers();
-                        for (const b of list) {
-                            try { options.browserManager.stopBrowser(b.id); } catch {}
-                        }
-                    } catch {}
+        // Ortak otomatik fingerprint tarayici yonetimi
+        browserProvisioning = browserProvisioning.then(async () => {
+
+            // Ayni anda gelen isteklerin kuyruğa eklenmesine
+            // kisa bir zaman tanı.
+            await new Promise(resolve => setTimeout(resolve, 100));
+
+            const deadline = Date.now() + 180000;
+
+            while (Date.now() < deadline) {
+
+                const status = queue.getStatus();
+                const pool = status.browsers.pool;
+
+                const pending = status.queue.pending;
+
+                const required = Math.min(
+                    status.concurrency,
+                    pending
+                );
+
+                if (pending === 0 || pool.available >= required) {
+                    break;
                 }
-                console.log("[Queue] Tarayici yok, otomatik baslatiliyor...");
-                options.browserManager.startBrowser()
-                    .then(() => {
-                        console.log("[Queue] Tarayici hazir, kuyruk calistiriliyor...");
-                        setTimeout(() => {
-                            try {
-                                queue.run();
-                                console.log("[Queue] Kuyruk calistirildi.");
-                            } catch (e) {
-                                console.error("[Queue] Calistirma hatasi:", e.message);
-                            }
-                        }, 4000);
-                    })
-                    .catch(err => {
-                        console.error("[Queue] Otomatik tarayici hatasi:", err.message);
-                    });
-            }
-        } catch (e) {
-            console.error("[Queue] Tarayici kontrol hatasi:", e.message);
-        }
 
+                if (pool.closing) {
+                    throw new Error("Browser pool is closing.");
+                }
+
+                if (
+                    pool.starting === 0 &&
+                    pool.totalBrowsers < pool.maxBrowsers
+                ) {
+
+                    console.log(
+                        "[Queue] Missing browser. Starting fingerprint browser..."
+                    );
+
+                    await options.browserManager.startBrowser();
+
+                    console.log(
+                        "[Queue] Fingerprint browser started."
+                    );
+
+                    continue;
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+
+            const finalStatus = queue.getStatus();
+            const finalPool = finalStatus.browsers.pool;
+
+            const required = Math.min(
+                finalStatus.concurrency,
+                finalStatus.queue.pending
+            );
+
+            if (
+                finalStatus.queue.pending > 0 &&
+                finalPool.available < required
+            ) {
+                throw new Error(
+                    "Insufficient browser capacity. Required: " +
+                    required +
+                    ", available: " +
+                    finalPool.available
+                );
+            }
+
+            if (
+                finalStatus.queue.pending > 0 &&
+                activeRun === null &&
+                finalStatus.scheduler.state !== "RUNNING" &&
+                finalStatus.scheduler.state !== "STOPPING"
+            ) {
+
+                console.log(
+                    "[Queue] Browser capacity ready: " +
+                    finalPool.available
+                );
+
+                const operation = queue.run();
+
+                lastRunState = "RUNNING";
+
+                activeRun = Promise.resolve(operation)
+                    .then(summary => {
+
+                        lastRunState = summary.stopped
+                            ? "STOPPED"
+                            : "COMPLETED";
+
+                    })
+                    .catch(error => {
+
+                        lastRunState = "FAILED";
+
+                        console.error(
+                            "[Queue] Execution error:",
+                            error.message
+                        );
+
+                    })
+                    .finally(() => {
+
+                        activeRun = null;
+
+                    });
+
+                console.log(
+                    "[Queue] Queue execution started."
+                );
+            }
+
+        }).catch(error => {
+
+            console.error(
+                "[Queue] Automatic browser provisioning failed:",
+                error.message
+            );
+
+        });
         return successResponse(
             publicJob(job),
             request.id
